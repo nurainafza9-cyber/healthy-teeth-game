@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Happy Teeth Game</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/posenet"></script>
+    <style>
+        body { font-family: 'Comic Sans MS', sans-serif; text-align: center; background: #e0f7fa; }
+        #game-container { position: relative; width: 640px; margin: auto; }
+        #video { transform: scaleX(-1); border-radius: 20px; border: 10px solid #fff; }
+        #overlay { position: absolute; top: 20px; left: 0; width: 100%; pointer-events: none; }
+        .food-card { background: white; padding: 20px; border-radius: 15px; display: inline-block; font-size: 24px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .feedback { font-size: 30px; font-weight: bold; margin-top: 20px; color: #00796b; }
+    </style>
+</head>
+<body>
+
+    <h1>🦷 Happy Teeth Game 🦷</h1>
+    <p>Tilt <b>LEFT</b> for Good Food | Tilt <b>RIGHT</b> for Bad Food</p>
+
+    <div id="game-container">
+        <video id="video" width="640" height="480" autoplay></video>
+        <div id="overlay">
+            <div id="food-display" class="food-card">Loading Game...</div>
+            <div id="feedback" class="feedback"></div>
+        </div>
+    </div>
+
+    <script>
+        const foodList = [
+            { name: "🍎 Apple", healthy: true, tip: "Good job! Apples help clean our teeth." },
+            { name: "🍭 Candy", healthy: false, tip: "Oh no! Candy has too much sugar." },
+            { name: "🥛 Milk", healthy: true, tip: "Great! Milk makes teeth strong." },
+            { name: "🥤 Fizzy Drink", healthy: false, tip: "Careful! Bubbles can hurt our teeth." },
+            { name: "🥕 Carrot", healthy: true, tip: "Yes! Carrots are crunchy and good." }
+        ];
+
+        let currentIndex = 0;
+        let canAnswer = true;
+
+        async function setupCamera() {
+            const video = document.getElementById('video');
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            video.srcObject = stream;
+            return new Promise((resolve) => { video.onloadedmetadata = () => resolve(video); });
+        }
+
+        async function runGame() {
+            const video = await setupCamera();
+            const net = await posenet.load();
+            updateFood();
+
+            setInterval(async () => {
+                const pose = await net.estimateSinglePose(video);
+                const nose = pose.keypoints[0].position;
+                const leftEye = pose.keypoints[1].position;
+                const rightEye = pose.keypoints[2].position;
+
+                if (canAnswer) {
+                    // Simple tilt logic based on eye levels
+                    if (leftEye.y < rightEye.y - 20) { handleAnswer(true); } // Tilt Left
+                    else if (rightEye.y < leftEye.y - 20) { handleAnswer(false); } // Tilt Right
+                }
+            }, 100);
+        }
+
+        function updateFood() {
+            if (currentIndex >= foodList.length) {
+                document.getElementById('food-display').innerHTML = "✨ Well Done! ✨<br>Eat healthy and brush twice a day!";
+                document.getElementById('feedback').innerText = "";
+                return;
+            }
+            document.getElementById('food-display').innerText = foodList[currentIndex].name;
+            document.getElementById('feedback').innerText = "";
+            canAnswer = true;
+        }
+
+        function handleAnswer(tiltedHealthy) {
+            canAnswer = false;
+            const food = foodList[currentIndex];
+            const isCorrect = (tiltedHealthy === food.healthy);
+            
+            document.getElementById('feedback').innerText = isCorrect ? "✅ " + food.tip : "❌ " + food.tip;
+            
+            setTimeout(() => {
+                currentIndex++;
+                updateFood();
+            }, 3000);
+        }
+
+        runGame();
+    </script>
+</body>
+</html>
